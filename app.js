@@ -1298,7 +1298,12 @@ function bindEvents() {
       showToast(`Hoş geldin, ${user.fullName}!`, 'success');
     } catch (err) {
       console.error('Giriş hatası:', err);
-      el.loginError.textContent = 'Bağlantı hatası. Lütfen tekrar deneyin.';
+      const isPerm =
+        err?.code === 'permission-denied' ||
+        String(err?.message || '').toLowerCase().includes('permission');
+      el.loginError.textContent = isPerm
+        ? 'Firestore erişim izni yok! Firebase Console → Firestore → Rules kısmına "users" kuralını ekleyin.'
+        : 'Bağlantı hatası. Lütfen tekrar deneyin.';
       el.loginError.classList.remove('hidden');
     } finally {
       el.loginSubmitBtn.disabled = false;
