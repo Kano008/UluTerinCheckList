@@ -3,22 +3,26 @@ import {
   addDaysToDateStr,
   buildMeetingTitle,
   createStore,
-  getUpcomingWeekendDate,
+  getMeetingDateField,
+  getUpcomingFridayDate,
+  normalizeUsername,
 } from './db.js';
 
 // ==================== SABİTLER & DURUM ====================
 
 const THEME_KEY = 'uluterin_theme';
-const AUTHOR_KEY = 'uluterin_author_name';
-const PIN_UNLOCK_KEY = 'uluterin_pin_unlock_sig';
+const SESSION_KEY = 'uluterin_session_v2';
 
 const state = {
   store: null,
   meetings: [],
   topics: [],
+  users: [],
   loaded: false,
 
-  activeTab: 'active', // 'active' | 'history'
+  currentUser: null, // { id, username, fullName, role, department, passwordHash }
+
+  activeTab: 'active', // 'active' | 'history' | 'admin'
   activeSearch: '',
   activeStatusFilter: 'all', // 'all' | 'pending' | 'discussed'
   activeCategory: 'ALL',
@@ -28,29 +32,33 @@ const state = {
 
   expandedTopics: new Set(),
   expandedHistoryMeetings: new Set(),
-  decisionDrafts: new Map(), // topicId -> düzenlenmekte olan karar metni
+  decisionDrafts: new Map(),
 };
 
 // ==================== DOM REFERANSLARI ====================
 
 const el = {
-  pinScreen: document.getElementById('pinScreen'),
-  pinTeamName: document.getElementById('pinTeamName'),
-  pinSubtitle: document.getElementById('pinSubtitle'),
-  pinForm: document.getElementById('pinForm'),
-  pinUserName: document.getElementById('pinUserName'),
-  pinInput: document.getElementById('pinInput'),
-  pinError: document.getElementById('pinError'),
+  loginScreen: document.getElementById('loginScreen'),
+  loginSubtitle: document.getElementById('loginSubtitle'),
+  loginForm: document.getElementById('loginForm'),
+  loginUsernameInput: document.getElementById('loginUsernameInput'),
+  loginPasswordInput: document.getElementById('loginPasswordInput'),
+  loginError: document.getElementById('loginError'),
+  loginSubmitBtn: document.getElementById('loginSubmitBtn'),
+  demoLoginHint: document.getElementById('demoLoginHint'),
+  demoRootPassHint: document.getElementById('demoRootPassHint'),
 
   appShell: document.getElementById('appShell'),
-  headerTeamName: document.getElementById('headerTeamName'),
   headerSubtitle: document.getElementById('headerSubtitle'),
   syncBadge: document.getElementById('syncBadge'),
   syncLabel: document.getElementById('syncLabel'),
+  userPill: document.getElementById('userPill'),
+  userPillName: document.getElementById('userPillName'),
+  userPillRole: document.getElementById('userPillRole'),
   themeToggleBtn: document.getElementById('themeToggleBtn'),
   themeIconSun: document.getElementById('themeIconSun'),
   themeIconMoon: document.getElementById('themeIconMoon'),
-  lockBtn: document.getElementById('lockBtn'),
+  logoutBtn: document.getElementById('logoutBtn'),
 
   demoBanner: document.getElementById('demoBanner'),
   resetDemoBtn: document.getElementById('resetDemoBtn'),
@@ -59,8 +67,10 @@ const el = {
 
   tabActiveBtn: document.getElementById('tabActiveBtn'),
   tabHistoryBtn: document.getElementById('tabHistoryBtn'),
+  tabAdminBtn: document.getElementById('tabAdminBtn'),
   activeTabCount: document.getElementById('activeTabCount'),
   historyTabCount: document.getElementById('historyTabCount'),
+  adminTabCount: document.getElementById('adminTabCount'),
   newTopicBtn: document.getElementById('newTopicBtn'),
 
   activeView: document.getElementById('activeView'),
@@ -83,6 +93,11 @@ const el = {
   historySearchInput: document.getElementById('historySearchInput'),
   historyCategoryChips: document.getElementById('historyCategoryChips'),
   historyList: document.getElementById('historyList'),
+
+  adminView: document.getElementById('adminView'),
+  changeMyPasswordBtn: document.getElementById('changeMyPasswordBtn'),
+  addMemberBtn: document.getElementById('addMemberBtn'),
+  memberList: document.getElementById('memberList'),
 
   // Konu Modalı
   topicModalBackdrop: document.getElementById('topicModalBackdrop'),
@@ -109,7 +124,7 @@ const el = {
   rolloverPendingCount: document.getElementById('rolloverPendingCount'),
   carryOverCheckbox: document.getElementById('carryOverCheckbox'),
   meetingSummaryInput: document.getElementById('meetingSummaryInput'),
-  nextWeekendDateInput: document.getElementById('nextWeekendDateInput'),
+  nextMeetingDateInput: document.getElementById('nextMeetingDateInput'),
   nextMeetingTitleInput: document.getElementById('nextMeetingTitleInput'),
   confirmRolloverBtn: document.getElementById('confirmRolloverBtn'),
 
@@ -121,10 +136,42 @@ const el = {
   editMeetingDateInput: document.getElementById('editMeetingDateInput'),
   editMeetingTitleInput: document.getElementById('editMeetingTitleInput'),
 
+  // Üye Ekle / Düzenle Modalı (Root)
+  userModalBackdrop: document.getElementById('userModalBackdrop'),
+  userModalTitle: document.getElementById('userModalTitle'),
+  closeUserModalBtn: document.getElementById('closeUserModalBtn'),
+  cancelUserModalBtn: document.getElementById('cancelUserModalBtn'),
+  userForm: document.getElementById('userForm'),
+  userEditIdInput: document.getElementById('userEditIdInput'),
+  userFullNameInput: document.getElementById('userFullNameInput'),
+  userUsernameInput: document.getElementById('userUsernameInput'),
+  userDeptInput: document.getElementById('userDeptInput'),
+  userRoleInput: document.getElementById('userRoleInput'),
+  userPasswordWrap: document.getElementById('userPasswordWrap'),
+  userPasswordInput: document.getElementById('userPasswordInput'),
+  saveUserBtn: document.getElementById('saveUserBtn'),
+
+  // Şifre Değiştir Modalı (Root)
+  passwordModalBackdrop: document.getElementById('passwordModalBackdrop'),
+  passwordModalTitle: document.getElementById('passwordModalTitle'),
+  closePasswordModalBtn: document.getElementById('closePasswordModalBtn'),
+  cancelPasswordModalBtn: document.getElementById('cancelPasswordModalBtn'),
+  passwordForm: document.getElementById('passwordForm'),
+  passwordTargetUserId: document.getElementById('passwordTargetUserId'),
+  passwordTargetInfo: document.getElementById('passwordTargetInfo'),
+  newPasswordInput: document.getElementById('newPasswordInput'),
+  confirmPasswordInput: document.getElementById('confirmPasswordInput'),
+  passwordError: document.getElementById('passwordError'),
+  savePasswordBtn: document.getElementById('savePasswordBtn'),
+
   toastContainer: document.getElementById('toastContainer'),
 };
 
 // ==================== YARDIMCI FONKSİYONLAR ====================
+
+function isRootUser() {
+  return state.currentUser?.role === 'root';
+}
 
 function escapeHtml(str = '') {
   return String(str)
@@ -158,12 +205,19 @@ function formatDateTimeTr(isoStr) {
   }
 }
 
+function getInitials(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'UT';
+  if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase('tr-TR');
+  return (parts[0][0] + parts[parts.length - 1][0]).toLocaleUpperCase('tr-TR');
+}
+
 function getCategoryMeta(catId) {
   return (
     APP_CONFIG.categories.find((c) => c.id === catId) || {
       id: catId || 'Genel',
       label: catId || 'Genel',
-      color: '#64748b',
+      color: '#0E7C9B',
     }
   );
 }
@@ -211,7 +265,7 @@ function getCompletedMeetings() {
   return state.meetings
     .filter((m) => m.status === 'completed')
     .sort((a, b) => {
-      const dateCmp = (b.weekendDate || '').localeCompare(a.weekendDate || '');
+      const dateCmp = getMeetingDateField(b).localeCompare(getMeetingDateField(a));
       if (dateCmp !== 0) return dateCmp;
       return (b.completedAt || '').localeCompare(a.completedAt || '');
     });
@@ -219,17 +273,13 @@ function getCompletedMeetings() {
 
 function sortTopics(topics) {
   return [...topics].sort((a, b) => {
-    // Önce konuşulmayanlar üstte
     if (Boolean(a.discussed) !== Boolean(b.discussed)) {
       return a.discussed ? 1 : -1;
     }
-    // Öncelik sırası (Acil > Normal > Düşük)
     const pDiff = getPriorityMeta(a.priority).order - getPriorityMeta(b.priority).order;
     if (pDiff !== 0) return pDiff;
-    // Önceki haftalardan aktarılanlar üstte
     const cDiff = (b.carriedOverCount || 0) - (a.carriedOverCount || 0);
     if (cDiff !== 0) return cDiff;
-    // Yeni eklenenler üstte
     return (b.createdAt || '').localeCompare(a.createdAt || '');
   });
 }
@@ -250,7 +300,7 @@ function matchesQuery(topic, query) {
   return haystack.includes(q);
 }
 
-// ==================== TEMA & PIN KİLİDİ ====================
+// ==================== TEMA & OTURUM YÖNETİMİ ====================
 
 function initTheme() {
   const saved = localStorage.getItem(THEME_KEY) || 'dark';
@@ -265,60 +315,128 @@ function applyTheme(theme) {
   el.themeIconMoon.classList.toggle('hidden', isDark);
 }
 
-function pinSignature(pin) {
-  // Basit imza: config.js'de PIN değişirse eski oturum otomatik geçersiz olur
-  let h = 2166136261;
-  const s = `uluterin::${pin}`;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+function loadSavedSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.username && parsed.passwordHash) return parsed;
+  } catch {
+    // ignore
   }
-  return String(h >>> 0);
+  return null;
 }
 
-function isPinEnabled() {
-  return Boolean(APP_CONFIG.accessPin && String(APP_CONFIG.accessPin).trim() !== '');
+function saveSession(user) {
+  localStorage.setItem(
+    SESSION_KEY,
+    JSON.stringify({
+      id: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      role: user.role,
+      department: user.department || 'Genel',
+      passwordHash: user.passwordHash,
+    })
+  );
 }
 
-function isUnlocked() {
-  if (!isPinEnabled()) return true;
-  return localStorage.getItem(PIN_UNLOCK_KEY) === pinSignature(APP_CONFIG.accessPin);
+function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
 }
 
-function setupPinGate() {
-  el.pinTeamName.textContent = APP_CONFIG.teamName;
-  el.headerTeamName.textContent = APP_CONFIG.teamName;
-  el.headerSubtitle.textContent = APP_CONFIG.teamSubtitle;
-  document.title = `${APP_CONFIG.teamName} — Teknofest Toplantı Checklist`;
-
-  const savedAuthor = localStorage.getItem(AUTHOR_KEY) || '';
-  el.pinUserName.value = savedAuthor;
-
-  if (isPinEnabled()) {
-    el.lockBtn.classList.remove('hidden');
+function updateUserChrome() {
+  if (!state.currentUser) {
+    el.userPill.classList.add('hidden');
+    el.tabAdminBtn.classList.add('hidden');
+    return;
   }
 
-  if (isUnlocked()) {
-    el.pinScreen.classList.add('hidden');
-    el.appShell.classList.remove('hidden');
-    return true;
-  }
+  el.userPill.classList.remove('hidden');
+  el.userPillName.textContent = state.currentUser.fullName || state.currentUser.username;
 
-  el.pinScreen.classList.remove('hidden');
+  const isRoot = isRootUser();
+  el.userPillRole.textContent = isRoot ? 'ROOT' : 'ÜYE';
+  el.userPillRole.className = `role-tag ${isRoot ? 'root' : 'member'}`;
+
+  // Ekip Yönetimi sekmesi SADECE root kullanıcısına görünür
+  el.tabAdminBtn.classList.toggle('hidden', !isRoot);
+  if (!isRoot && state.activeTab === 'admin') {
+    state.activeTab = 'active';
+  }
+}
+
+function enterAppWithUser(user) {
+  state.currentUser = { ...user };
+  saveSession(state.currentUser);
+  updateUserChrome();
+
+  el.loginError.classList.add('hidden');
+  el.loginScreen.classList.add('hidden');
+  el.appShell.classList.remove('hidden');
+
+  renderAll();
+}
+
+function logoutToLoginScreen(reasonToast = '') {
+  state.currentUser = null;
+  state.activeTab = 'active';
+  clearSession();
+  updateUserChrome();
+
+  closeAllModals();
   el.appShell.classList.add('hidden');
-  return false;
+  el.loginScreen.classList.remove('hidden');
+  el.loginPasswordInput.value = '';
+  el.loginError.classList.add('hidden');
+  setTimeout(() => el.loginUsernameInput.focus(), 40);
+
+  if (reasonToast) {
+    showToast(reasonToast, 'warning');
+  }
+}
+
+function reconcileSessionWithLiveUsers() {
+  // Eğer aktif oturum varsa canlı kullanıcı listesiyle doğrula
+  const target = state.currentUser || loadSavedSession();
+  if (!target) return;
+
+  const liveUser = state.users.find((u) => u.username === target.username);
+  if (!liveUser || liveUser.passwordHash !== target.passwordHash) {
+    const wasLoggedIn = Boolean(state.currentUser);
+    logoutToLoginScreen(
+      wasLoggedIn ? 'Şifreniz değiştirildi veya hesabınız güncellendi. Lütfen tekrar giriş yapın.' : ''
+    );
+    return;
+  }
+
+  // Oturum geçerli — güncel rol/ad/departman bilgilerini yansıt
+  if (!state.currentUser) {
+    enterAppWithUser(liveUser);
+  } else {
+    state.currentUser = { ...liveUser };
+    saveSession(state.currentUser);
+    updateUserChrome();
+  }
 }
 
 // ==================== FORM SEÇENEKLERİ ====================
 
 function populateSelectOptions() {
-  el.topicCategoryInput.innerHTML = APP_CONFIG.categories
+  const catOptionsHtml = APP_CONFIG.categories
     .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`)
     .join('');
+
+  el.topicCategoryInput.innerHTML = catOptionsHtml;
+  el.userDeptInput.innerHTML = catOptionsHtml;
 
   el.topicPriorityInput.innerHTML = APP_CONFIG.priorities
     .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`)
     .join('');
+
+  el.headerSubtitle.textContent = APP_CONFIG.teamSubtitle;
+  el.loginSubtitle.textContent = `${APP_CONFIG.teamSubtitle} — Takım Girişi`;
+  document.title = `${APP_CONFIG.teamName} — ${APP_CONFIG.teamSubtitle}`;
 }
 
 // ==================== RENDER: KATEGORİ ÇİPLERİ ====================
@@ -424,7 +542,7 @@ function buildTopicCardHtml(topic, { isHistory = false } = {}) {
                class="decision-textarea"
                data-role="decision-input"
                data-topic-id="${escapeHtml(topic.id)}"
-               placeholder="Toplantıda bu konu hakkında alınan kararı veya sorumlu kişiyi not edin…"
+               placeholder="Cuma toplantısında bu konu hakkında alınan kararı veya sorumlu kişiyi not edin…"
              >${escapeHtml(decisionValue)}</textarea>
              <div style="display:flex; justify-content:flex-end;">
                <button
@@ -518,7 +636,7 @@ function renderActiveView() {
   if (!activeMeeting) {
     el.activeTopicList.innerHTML = `
       <div class="empty-state">
-        <h3>Aktif toplantı hazırlanıyor…</h3>
+        <h3>Aktif Cuma toplantısı hazırlanıyor…</h3>
         <p>Birkaç saniye içinde otomatik oluşturulacaktır.</p>
       </div>
     `;
@@ -539,13 +657,11 @@ function renderActiveView() {
   el.progressFill.style.width = `${percent}%`;
   el.activeTabCount.textContent = String(pendingCount);
 
-  // Kategori çipleri
   renderCategoryChips(el.activeCategoryChips, allMeetingTopics, state.activeCategory, (cat) => {
     state.activeCategory = cat;
     renderActiveView();
   });
 
-  // Filtreleme
   let filtered = allMeetingTopics.filter((t) => {
     if (state.activeCategory !== 'ALL' && t.category !== state.activeCategory) return false;
     if (state.activeStatusFilter === 'pending' && t.discussed) return false;
@@ -573,7 +689,7 @@ function renderActiveView() {
             <path d="M9 11l3 3L22 4" />
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
           </svg>
-          <h3>Bu hafta sonu için henüz konu eklenmemiş</h3>
+          <h3>Bu Cuma toplantısı için henüz konu eklenmemiş</h3>
           <p>Ekipçe konuşmak istediğiniz ilk gündem maddesini ekleyerek başlayın.</p>
           <button type="button" class="btn btn-primary btn-sm" id="emptyAddTopicBtn">+ İlk Konuyu Ekle</button>
         </div>
@@ -621,8 +737,8 @@ function renderHistoryView() {
           <circle cx="12" cy="12" r="10" />
           <polyline points="12 6 12 12 16 14" />
         </svg>
-        <h3>Henüz arşivlenmiş toplantı yok</h3>
-        <p>Aktif hafta sonu toplantısını bitirdiğinizde konuşulan konular ve kararlar burada arşivlenir.</p>
+        <h3>Henüz arşivlenmiş Cuma toplantısı yok</h3>
+        <p>Aktif Cuma toplantısını bitirdiğinizde konuşulan konular ve kararlar burada arşivlenir.</p>
       </div>
     `;
     return;
@@ -641,7 +757,6 @@ function renderHistoryView() {
         })
       );
 
-      // Filtre aktifken eşleşen konusu olmayan toplantıları gizle
       if (isFiltering && filteredTopics.length === 0) return '';
 
       const doneCount = mTopics.filter((t) => t.discussed).length;
@@ -718,22 +833,109 @@ function renderHistoryView() {
   el.historyList.innerHTML = meetingCardsHtml;
 }
 
+// ==================== RENDER: EKİP YÖNETİMİ (SADECE ROOT) ====================
+
+function renderAdminView() {
+  if (!isRootUser()) {
+    el.memberList.innerHTML = '';
+    return;
+  }
+
+  el.adminTabCount.textContent = String(state.users.length);
+
+  const sortedUsers = [...state.users].sort((a, b) => {
+    if (a.role !== b.role) return a.role === 'root' ? -1 : 1;
+    return (a.fullName || a.username).localeCompare(b.fullName || b.username, 'tr-TR');
+  });
+
+  const rootCount = sortedUsers.filter((u) => u.role === 'root').length;
+
+  el.memberList.innerHTML = sortedUsers
+    .map((user) => {
+      const isRoot = user.role === 'root';
+      const isSelf = state.currentUser?.id === user.id;
+      const cat = getCategoryMeta(user.department);
+      const canDelete = !isSelf && !(isRoot && rootCount <= 1);
+
+      return `
+        <div class="member-card ${isRoot ? 'is-root' : ''}">
+          <div class="member-info">
+            <div class="member-avatar">${escapeHtml(getInitials(user.fullName || user.username))}</div>
+            <div>
+              <div class="member-name-line">
+                <strong>${escapeHtml(user.fullName || user.username)}</strong>
+                <span class="role-tag ${isRoot ? 'root' : 'member'}">${isRoot ? 'ROOT' : 'ÜYE'}</span>
+                ${isSelf ? '<span class="badge badge-cat">Sen</span>' : ''}
+              </div>
+              <div class="member-sub">
+                <span class="member-username">@${escapeHtml(user.username)}</span>
+                <span class="badge badge-cat">
+                  <span class="chip-dot" style="background:${escapeHtml(cat.color)};"></span>
+                  ${escapeHtml(cat.label)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="member-actions">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              data-admin-action="change-password"
+              data-user-id="${escapeHtml(user.id)}"
+            >
+              Şifre Değiştir
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              data-admin-action="edit-user"
+              data-user-id="${escapeHtml(user.id)}"
+            >
+              Düzenle
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger-ghost btn-sm"
+              data-admin-action="delete-user"
+              data-user-id="${escapeHtml(user.id)}"
+              ${canDelete ? '' : 'disabled title="Kendi hesabınız veya son Root hesabı silinemez"'}
+            >
+              Sil
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
 // ==================== GENEL RENDER ====================
 
 function renderAll() {
-  if (!state.loaded) return;
+  if (!state.loaded || !state.currentUser) return;
+
+  if (!isRootUser() && state.activeTab === 'admin') {
+    state.activeTab = 'active';
+  }
 
   el.loadingBox.classList.add('hidden');
   el.activeView.classList.toggle('hidden', state.activeTab !== 'active');
   el.historyView.classList.toggle('hidden', state.activeTab !== 'history');
+  el.adminView.classList.toggle('hidden', state.activeTab !== 'admin' || !isRootUser());
 
   el.tabActiveBtn.classList.toggle('active', state.activeTab === 'active');
   el.tabActiveBtn.setAttribute('aria-selected', String(state.activeTab === 'active'));
   el.tabHistoryBtn.classList.toggle('active', state.activeTab === 'history');
   el.tabHistoryBtn.setAttribute('aria-selected', String(state.activeTab === 'history'));
+  el.tabAdminBtn.classList.toggle('active', state.activeTab === 'admin');
+  el.tabAdminBtn.setAttribute('aria-selected', String(state.activeTab === 'admin'));
 
   renderActiveView();
   renderHistoryView();
+  if (isRootUser()) {
+    renderAdminView();
+  }
 }
 
 function updateStatusFilterButtons() {
@@ -743,6 +945,14 @@ function updateStatusFilterButtons() {
 }
 
 // ==================== MODALLAR ====================
+
+function closeAllModals() {
+  closeTopicModal();
+  closeRolloverModal();
+  closeEditMeetingModal();
+  closeUserModal();
+  closePasswordModal();
+}
 
 function openTopicModal(topicToEdit = null) {
   el.topicForm.reset();
@@ -760,10 +970,13 @@ function openTopicModal(topicToEdit = null) {
   } else {
     el.topicModalTitle.textContent = 'Yeni Gündem Konusu Ekle';
     el.topicIdInput.value = '';
-    el.topicCategoryInput.value =
-      state.activeCategory !== 'ALL' ? state.activeCategory : APP_CONFIG.categories[0].id;
+    const defaultCat =
+      state.activeCategory !== 'ALL'
+        ? state.activeCategory
+        : state.currentUser?.department || APP_CONFIG.categories[0].id;
+    el.topicCategoryInput.value = defaultCat;
     el.topicPriorityInput.value = 'normal';
-    el.topicAuthorInput.value = localStorage.getItem(AUTHOR_KEY) || '';
+    el.topicAuthorInput.value = state.currentUser?.fullName || '';
     el.topicDecisionInput.value = '';
     el.topicDecisionFieldWrap.classList.add('hidden');
     el.saveTopicBtn.textContent = 'Gündeme Ekle';
@@ -790,10 +1003,10 @@ function openRolloverModal() {
   el.carryOverCheckbox.checked = true;
   el.meetingSummaryInput.value = '';
 
-  const baseSat = active.weekendDate || getUpcomingWeekendDate();
-  const nextSat = addDaysToDateStr(baseSat, 7);
-  el.nextWeekendDateInput.value = nextSat;
-  el.nextMeetingTitleInput.value = buildMeetingTitle(nextSat);
+  const baseFriday = getMeetingDateField(active);
+  const nextFriday = addDaysToDateStr(baseFriday, 7);
+  el.nextMeetingDateInput.value = nextFriday;
+  el.nextMeetingTitleInput.value = buildMeetingTitle(nextFriday);
 
   el.rolloverModalBackdrop.classList.remove('hidden');
 }
@@ -805,7 +1018,7 @@ function closeRolloverModal() {
 function openEditMeetingModal() {
   const active = getActiveMeeting();
   if (!active) return;
-  el.editMeetingDateInput.value = active.weekendDate || getUpcomingWeekendDate();
+  el.editMeetingDateInput.value = getMeetingDateField(active);
   el.editMeetingTitleInput.value = active.title || '';
   el.editMeetingModalBackdrop.classList.remove('hidden');
   setTimeout(() => el.editMeetingTitleInput.focus(), 40);
@@ -813,6 +1026,55 @@ function openEditMeetingModal() {
 
 function closeEditMeetingModal() {
   el.editMeetingModalBackdrop.classList.add('hidden');
+}
+
+function openUserModal(userToEdit = null) {
+  if (!isRootUser()) return;
+  el.userForm.reset();
+
+  if (userToEdit) {
+    el.userModalTitle.textContent = 'Üye Bilgilerini Düzenle';
+    el.userEditIdInput.value = userToEdit.id;
+    el.userFullNameInput.value = userToEdit.fullName || '';
+    el.userUsernameInput.value = userToEdit.username || '';
+    el.userUsernameInput.disabled = true;
+    el.userDeptInput.value = userToEdit.department || APP_CONFIG.categories[0].id;
+    el.userRoleInput.value = userToEdit.role === 'root' ? 'root' : 'member';
+    el.userPasswordWrap.classList.add('hidden');
+    el.userPasswordInput.required = false;
+    el.saveUserBtn.textContent = 'Güncelle';
+  } else {
+    el.userModalTitle.textContent = 'Yeni Ekip Üyesi Ekle';
+    el.userEditIdInput.value = '';
+    el.userUsernameInput.disabled = false;
+    el.userDeptInput.value = APP_CONFIG.categories[0].id;
+    el.userRoleInput.value = 'member';
+    el.userPasswordWrap.classList.remove('hidden');
+    el.userPasswordInput.required = true;
+    el.saveUserBtn.textContent = 'Üyeyi Ekle';
+  }
+
+  el.userModalBackdrop.classList.remove('hidden');
+  setTimeout(() => el.userFullNameInput.focus(), 40);
+}
+
+function closeUserModal() {
+  el.userModalBackdrop.classList.add('hidden');
+}
+
+function openPasswordModal(targetUser) {
+  if (!isRootUser() || !targetUser) return;
+  el.passwordForm.reset();
+  el.passwordError.classList.add('hidden');
+  el.passwordTargetUserId.value = targetUser.id;
+  el.passwordModalTitle.textContent = 'Şifre Değiştir';
+  el.passwordTargetInfo.textContent = `"${targetUser.fullName}" (@${targetUser.username}) hesabı için yeni şifre belirleyin.`;
+  el.passwordModalBackdrop.classList.remove('hidden');
+  setTimeout(() => el.newPasswordInput.focus(), 40);
+}
+
+function closePasswordModal() {
+  el.passwordModalBackdrop.classList.add('hidden');
 }
 
 // ==================== ÖZET KOPYALAMA (WHATSAPP / DISCORD) ====================
@@ -843,7 +1105,7 @@ async function copyActiveSummary() {
   }
 
   if (pending.length > 0) {
-    lines.push('⏳ *Haftaya Kalan / Bekleyen Konular:*');
+    lines.push('⏳ *Gelecek Cumaya Kalan Konular:*');
     pending.forEach((t, i) => {
       const carry = t.carriedOverCount > 0 ? ` (↻ ${t.carriedOverCount}. aktarım)` : '';
       lines.push(`${i + 1}. [${t.category}] ${t.title}${carry}`);
@@ -859,10 +1121,9 @@ async function copyActiveSummary() {
   }
 }
 
-// ==================== OLAY DİNLEYİCİLERİ (EVENT DELEGATION) ====================
+// ==================== OLAY DİNLEYİCİLERİ ====================
 
 function handleListClick(e) {
-  // Linke tıklandıysa kartı açıp kapama
   if (e.target.closest('a')) return;
 
   const actionEl = e.target.closest('[data-action]');
@@ -876,8 +1137,7 @@ function handleListClick(e) {
     e.stopPropagation();
     const topic = state.topics.find((t) => t.id === topicId);
     if (!topic) return;
-    const nextVal = !topic.discussed;
-    state.store.toggleDiscussed(topicId, nextVal).catch((err) => {
+    state.store.toggleDiscussed(topicId, !topic.discussed).catch((err) => {
       console.error(err);
       showToast('İşaretleme kaydedilemedi.', 'error');
     });
@@ -947,7 +1207,7 @@ function handleListClick(e) {
     state.store
       .moveTopicToActive(topicId, active.id, fromMeeting?.title || '')
       .then(() => {
-        showToast('Konu aktif haftanın gündemine aktarıldı.', 'success');
+        showToast('Konu aktif Cuma gündemine aktarıldı.', 'success');
       })
       .catch((err) => {
         console.error(err);
@@ -958,7 +1218,6 @@ function handleListClick(e) {
 
   if (action === 'toggle-history-meeting' && meetingId) {
     if (state.expandedHistoryMeetings.size === 0) {
-      // İlk açılışta 0. kart varsayılan açık geldiği için onu kaydet
       const completed = getCompletedMeetings();
       if (completed[0]) state.expandedHistoryMeetings.add(completed[0].id);
     }
@@ -968,6 +1227,41 @@ function handleListClick(e) {
       state.expandedHistoryMeetings.add(meetingId);
     }
     renderHistoryView();
+  }
+}
+
+function handleAdminClick(e) {
+  if (!isRootUser()) return;
+  const btn = e.target.closest('[data-admin-action]');
+  if (!btn || btn.disabled) return;
+
+  const action = btn.dataset.adminAction;
+  const userId = btn.dataset.userId;
+  const targetUser = state.users.find((u) => u.id === userId);
+  if (!targetUser) return;
+
+  if (action === 'change-password') {
+    openPasswordModal(targetUser);
+    return;
+  }
+
+  if (action === 'edit-user') {
+    openUserModal(targetUser);
+    return;
+  }
+
+  if (action === 'delete-user') {
+    if (
+      !confirm(
+        `"${targetUser.fullName}" (@${targetUser.username}) kullanıcısını silmek istediğinize emin misiniz?`
+      )
+    ) {
+      return;
+    }
+    state.store
+      .deleteUser(targetUser.id)
+      .then(() => showToast('Üye silindi.', 'info'))
+      .catch((err) => showToast(err.message || 'Üye silinemedi.', 'error'));
   }
 }
 
@@ -981,32 +1275,39 @@ function handleListInput(e) {
 }
 
 function bindEvents() {
-  // PIN Formu
-  el.pinForm.addEventListener('submit', (e) => {
+  // Giriş Formu
+  el.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const entered = el.pinInput.value.trim();
-    if (entered === String(APP_CONFIG.accessPin).trim()) {
-      const name = el.pinUserName.value.trim();
-      if (name) localStorage.setItem(AUTHOR_KEY, name);
-      localStorage.setItem(PIN_UNLOCK_KEY, pinSignature(APP_CONFIG.accessPin));
-      el.pinError.classList.add('hidden');
-      el.pinScreen.classList.add('hidden');
-      el.appShell.classList.remove('hidden');
-      if (!state.store) startStore();
-    } else {
-      el.pinError.classList.remove('hidden');
-      el.pinInput.select();
+    if (!state.store) return;
+
+    const username = el.loginUsernameInput.value.trim();
+    const password = el.loginPasswordInput.value;
+
+    el.loginSubmitBtn.disabled = true;
+    el.loginError.classList.add('hidden');
+    try {
+      const user = await state.store.authenticate(username, password);
+      if (!user) {
+        el.loginError.textContent = 'Kullanıcı adı veya şifre hatalı.';
+        el.loginError.classList.remove('hidden');
+        el.loginPasswordInput.select();
+        return;
+      }
+      el.loginPasswordInput.value = '';
+      enterAppWithUser(user);
+      showToast(`Hoş geldin, ${user.fullName}!`, 'success');
+    } catch (err) {
+      console.error('Giriş hatası:', err);
+      el.loginError.textContent = 'Bağlantı hatası. Lütfen tekrar deneyin.';
+      el.loginError.classList.remove('hidden');
+    } finally {
+      el.loginSubmitBtn.disabled = false;
     }
   });
 
-  // Kilitle
-  el.lockBtn.addEventListener('click', () => {
-    localStorage.removeItem(PIN_UNLOCK_KEY);
-    el.pinInput.value = '';
-    el.pinError.classList.add('hidden');
-    el.appShell.classList.add('hidden');
-    el.pinScreen.classList.remove('hidden');
-    el.pinInput.focus();
+  // Çıkış
+  el.logoutBtn.addEventListener('click', () => {
+    logoutToLoginScreen('Oturum kapatıldı.');
   });
 
   // Tema
@@ -1026,10 +1327,16 @@ function bindEvents() {
     renderAll();
   });
 
+  el.tabAdminBtn.addEventListener('click', () => {
+    if (!isRootUser()) return;
+    state.activeTab = 'admin';
+    renderAll();
+  });
+
   // Yeni Konu
   el.newTopicBtn.addEventListener('click', () => openTopicModal());
 
-  // Arama & Filtreler (Aktif)
+  // Arama & Filtreler
   el.activeSearchInput.addEventListener('input', (e) => {
     state.activeSearch = e.target.value.trim();
     renderActiveView();
@@ -1043,25 +1350,34 @@ function bindEvents() {
     renderActiveView();
   });
 
-  // Arama (Geçmiş)
   el.historySearchInput.addEventListener('input', (e) => {
     state.historySearch = e.target.value.trim();
     renderHistoryView();
   });
 
-  // Liste Delegasyonları
+  // Delegasyonlar
   el.activeTopicList.addEventListener('click', handleListClick);
   el.activeTopicList.addEventListener('input', handleListInput);
   el.historyList.addEventListener('click', handleListClick);
+  el.memberList.addEventListener('click', handleAdminClick);
 
   // Toplantı Aksiyonları
   el.copySummaryBtn.addEventListener('click', copyActiveSummary);
   el.completeMeetingBtn.addEventListener('click', openRolloverModal);
   el.editMeetingBtn.addEventListener('click', openEditMeetingModal);
 
+  // Root Panel Aksiyonları
+  el.addMemberBtn.addEventListener('click', () => openUserModal());
+  el.changeMyPasswordBtn.addEventListener('click', () => {
+    if (!isRootUser()) return;
+    openPasswordModal(state.currentUser);
+  });
+
   // Demo Sıfırlama
   el.resetDemoBtn.addEventListener('click', async () => {
-    if (!confirm('Demo verileri başlangıç haline sıfırlansın mı?')) return;
+    if (!confirm('Demo verileri (üyeler, toplantılar, konular) başlangıç haline sıfırlansın mı?')) {
+      return;
+    }
     if (state.store?.resetDemoData) {
       await state.store.resetDemoData();
       state.expandedTopics.clear();
@@ -1085,10 +1401,8 @@ function bindEvents() {
     const title = el.topicTitleInput.value.trim();
     if (!title) return;
 
-    const author = el.topicAuthorInput.value.trim() || 'Ekip Üyesi';
-    if (el.topicAuthorInput.value.trim()) {
-      localStorage.setItem(AUTHOR_KEY, el.topicAuthorInput.value.trim());
-    }
+    const author =
+      el.topicAuthorInput.value.trim() || state.currentUser?.fullName || 'Ekip Üyesi';
 
     const editId = el.topicIdInput.value;
     el.saveTopicBtn.disabled = true;
@@ -1116,7 +1430,7 @@ function bindEvents() {
         });
         state.activeTab = 'active';
         if (created?.id) state.expandedTopics.add(created.id);
-        showToast('Yeni konu gündeme eklendi.', 'success');
+        showToast('Yeni konu Cuma gündemine eklendi.', 'success');
       }
       closeTopicModal();
     } catch (err) {
@@ -1134,7 +1448,7 @@ function bindEvents() {
     if (e.target === el.rolloverModalBackdrop) closeRolloverModal();
   });
 
-  el.nextWeekendDateInput.addEventListener('change', (e) => {
+  el.nextMeetingDateInput.addEventListener('change', (e) => {
     if (e.target.value) {
       el.nextMeetingTitleInput.value = buildMeetingTitle(e.target.value);
     }
@@ -1150,7 +1464,7 @@ function bindEvents() {
       const { movedCount } = await state.store.completeAndRollover({
         currentMeetingId: active.id,
         meetingSummary: el.meetingSummaryInput.value.trim(),
-        nextWeekendDate: el.nextWeekendDateInput.value,
+        nextMeetingDate: el.nextMeetingDateInput.value,
         nextTitle: el.nextMeetingTitleInput.value.trim(),
         carryOverUnchecked: el.carryOverCheckbox.checked,
       });
@@ -1160,8 +1474,8 @@ function bindEvents() {
 
       const msg =
         movedCount > 0
-          ? `Toplantı arşivlendi! ${movedCount} konu yeni haftaya aktarıldı.`
-          : 'Toplantı arşivlendi ve yeni hafta gündemi açıldı!';
+          ? `Toplantı arşivlendi! ${movedCount} konu gelecek Cumaya aktarıldı.`
+          : 'Toplantı arşivlendi ve yeni Cuma gündemi açıldı!';
       showToast(msg, 'success');
     } catch (err) {
       console.error(err);
@@ -1190,7 +1504,7 @@ function bindEvents() {
     if (!active) return;
     try {
       await state.store.updateMeeting(active.id, {
-        weekendDate: el.editMeetingDateInput.value,
+        meetingDate: el.editMeetingDateInput.value,
         title: el.editMeetingTitleInput.value.trim(),
       });
       closeEditMeetingModal();
@@ -1201,12 +1515,94 @@ function bindEvents() {
     }
   });
 
+  // Üye Ekle / Düzenle Modalı (Root)
+  el.closeUserModalBtn.addEventListener('click', closeUserModal);
+  el.cancelUserModalBtn.addEventListener('click', closeUserModal);
+  el.userModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === el.userModalBackdrop) closeUserModal();
+  });
+
+  el.userUsernameInput.addEventListener('input', (e) => {
+    e.target.value = normalizeUsername(e.target.value);
+  });
+
+  el.userForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!isRootUser()) return;
+
+    const editId = el.userEditIdInput.value;
+    const fullName = el.userFullNameInput.value.trim();
+    const username = normalizeUsername(el.userUsernameInput.value);
+    const department = el.userDeptInput.value;
+    const role = el.userRoleInput.value;
+    const password = el.userPasswordInput.value;
+
+    el.saveUserBtn.disabled = true;
+    try {
+      if (editId) {
+        await state.store.updateUser(editId, { fullName, role, department });
+        showToast('Üye bilgileri güncellendi.', 'success');
+      } else {
+        await state.store.addUser({ username, fullName, password, role, department });
+        showToast(`"${fullName}" (@${username}) ekibe eklendi.`, 'success');
+      }
+      closeUserModal();
+    } catch (err) {
+      showToast(err.message || 'İşlem başarısız oldu.', 'error');
+    } finally {
+      el.saveUserBtn.disabled = false;
+    }
+  });
+
+  // Şifre Değiştir Modalı (Root)
+  el.closePasswordModalBtn.addEventListener('click', closePasswordModal);
+  el.cancelPasswordModalBtn.addEventListener('click', closePasswordModal);
+  el.passwordModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === el.passwordModalBackdrop) closePasswordModal();
+  });
+
+  el.passwordForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!isRootUser()) return;
+
+    const targetId = el.passwordTargetUserId.value;
+    const newPass = el.newPasswordInput.value;
+    const confirmPass = el.confirmPasswordInput.value;
+
+    if (newPass.length < 4) {
+      el.passwordError.textContent = 'Şifre en az 4 karakter olmalıdır.';
+      el.passwordError.classList.remove('hidden');
+      return;
+    }
+    if (newPass !== confirmPass) {
+      el.passwordError.textContent = 'Girilen şifreler birbiriyle eşleşmiyor.';
+      el.passwordError.classList.remove('hidden');
+      return;
+    }
+
+    el.passwordError.classList.add('hidden');
+    el.savePasswordBtn.disabled = true;
+    try {
+      const newHash = await state.store.changeUserPassword(targetId, newPass);
+      // Root kendi şifresini değiştirdiyse mevcut oturumu kesintisiz güncelle
+      if (state.currentUser && state.currentUser.id === targetId) {
+        state.currentUser.passwordHash = newHash;
+        saveSession(state.currentUser);
+      }
+      closePasswordModal();
+      showToast('Şifre başarıyla güncellendi.', 'success');
+    } catch (err) {
+      el.passwordError.textContent = err.message || 'Şifre değiştirilemedi.';
+      el.passwordError.classList.remove('hidden');
+    } finally {
+      el.savePasswordBtn.disabled = false;
+    }
+  });
+
   // Klavye Kısayolları
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closeTopicModal();
-      closeRolloverModal();
-      closeEditMeetingModal();
+      closeAllModals();
       return;
     }
     const tag = document.activeElement?.tagName;
@@ -1215,7 +1611,9 @@ function bindEvents() {
       !el.topicModalBackdrop.classList.contains('hidden') ||
       !el.rolloverModalBackdrop.classList.contains('hidden') ||
       !el.editMeetingModalBackdrop.classList.contains('hidden') ||
-      !el.pinScreen.classList.contains('hidden');
+      !el.userModalBackdrop.classList.contains('hidden') ||
+      !el.passwordModalBackdrop.classList.contains('hidden') ||
+      !el.loginScreen.classList.contains('hidden');
 
     if (!isTyping && !anyModalOpen && (e.key === 'n' || e.key === 'N')) {
       e.preventDefault();
@@ -1226,7 +1624,7 @@ function bindEvents() {
 
 // ==================== BAŞLATMA ====================
 
-async function startStore() {
+async function startApp() {
   try {
     state.store = await createStore();
 
@@ -1234,19 +1632,27 @@ async function startStore() {
       el.syncBadge.classList.add('live');
       el.syncLabel.textContent = 'Canlı • Firebase';
       el.demoBanner.classList.add('hidden');
+      el.demoLoginHint.classList.add('hidden');
     } else {
       el.syncBadge.classList.add('demo');
       el.syncLabel.textContent = 'Demo Modu • Yerel';
       el.demoBanner.classList.remove('hidden');
+      el.demoLoginHint.classList.remove('hidden');
+      el.demoRootPassHint.textContent = APP_CONFIG.defaultRoot?.password || 'uluterin2026';
     }
 
     state.store.subscribe(
-      ({ meetings, topics }) => {
+      ({ meetings, topics, users }) => {
         hideErrorBanner();
         state.meetings = meetings;
         state.topics = topics;
+        state.users = users || [];
         state.loaded = true;
-        renderAll();
+
+        reconcileSessionWithLiveUsers();
+        if (state.currentUser) {
+          renderAll();
+        }
       },
       (err) => {
         showErrorBanner(
@@ -1267,10 +1673,7 @@ function init() {
   initTheme();
   populateSelectOptions();
   bindEvents();
-  const unlocked = setupPinGate();
-  if (unlocked) {
-    startStore();
-  }
+  startApp();
 }
 
 init();

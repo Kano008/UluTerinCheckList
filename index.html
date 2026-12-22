@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UluTerin — Teknofest Toplantı Checklist</title>
-  <meta name="description" content="UluTerin Teknofest takımı hafta sonu toplantı gündemi, canlı checklist ve karar arşivi." />
+  <title>ULUTERİN — Teknofest Cuma Toplantı Checklist</title>
+  <meta name="description" content="ULUTERİN Teknofest takımı Cuma toplantısı gündemi, canlı checklist ve karar arşivi." />
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -14,32 +15,48 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- ==================== TAKIM PIN GİRİŞ EKRANI ==================== -->
-  <div id="pinScreen" class="pin-screen hidden" aria-modal="true" role="dialog">
-    <div class="pin-card">
-      <div class="pin-logo" aria-hidden="true">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 11l3 3L22 4" />
-          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-        </svg>
+  <!-- ==================== TAKIM GİRİŞ EKRANI ==================== -->
+  <div id="loginScreen" class="login-screen" aria-modal="true" role="dialog">
+    <div class="login-card">
+      <div class="login-logo-wrap">
+        <img src="./assets/logo-white.png" alt="ULUTERİN Logo" class="login-logo-img logo-dark" />
+        <img src="./assets/logo-navy.png" alt="ULUTERİN Logo" class="login-logo-img logo-light" />
       </div>
-      <h1 id="pinTeamName">UluTerin</h1>
-      <p id="pinSubtitle">Teknofest Toplantı Paneline erişmek için takım PIN kodunu girin.</p>
+      <p id="loginSubtitle" class="login-subtitle">Teknofest Cuma Toplantı Paneline giriş yapın.</p>
 
-      <form id="pinForm" class="pin-form" autocomplete="off">
+      <form id="loginForm" class="login-form" autocomplete="on">
         <div class="field">
-          <label for="pinUserName">Adınız (konu eklerken otomatik dolar)</label>
-          <input id="pinUserName" type="text" placeholder="Örn: Ali Eren" maxlength="40" />
+          <label for="loginUsernameInput">Kullanıcı Adı</label>
+          <input
+            id="loginUsernameInput"
+            type="text"
+            placeholder="Örn: root veya alieren"
+            autocomplete="username"
+            required
+            autofocus
+          />
         </div>
         <div class="field">
-          <label for="pinInput">Takım PIN Kodu</label>
-          <input id="pinInput" type="password" inputmode="numeric" placeholder="••••" required autofocus />
+          <label for="loginPasswordInput">Şifre</label>
+          <input
+            id="loginPasswordInput"
+            type="password"
+            placeholder="••••••••"
+            autocomplete="current-password"
+            required
+          />
         </div>
-        <p id="pinError" class="pin-error hidden">PIN kodu hatalı. Lütfen tekrar deneyin.</p>
-        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 11px;">
+        <p id="loginError" class="login-error hidden">Kullanıcı adı veya şifre hatalı.</p>
+        <button id="loginSubmitBtn" type="submit" class="btn btn-primary" style="width: 100%; padding: 11px;">
           Giriş Yap
         </button>
       </form>
+
+      <div id="demoLoginHint" class="demo-login-hint hidden">
+        <strong>Demo Modu Giriş Bilgileri:</strong><br />
+        • Root (Yönetici): <code>root</code> / <code id="demoRootPassHint">uluterin2026</code><br />
+        • Ekip Üyesi: <code>alieren</code> / <code>1234</code>
+      </div>
     </div>
   </div>
 
@@ -48,15 +65,11 @@
     <header class="app-header">
       <div class="header-inner">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 11l3 3L22 4" />
-              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-            </svg>
-          </div>
+          <img src="./assets/logo-white.png" alt="ULUTERİN" class="brand-logo-img logo-dark" />
+          <img src="./assets/logo-navy.png" alt="ULUTERİN" class="brand-logo-img logo-light" />
+          <div class="brand-divider" aria-hidden="true"></div>
           <div class="brand-text">
-            <h1 id="headerTeamName">UluTerin</h1>
-            <span id="headerSubtitle">Teknofest Hafta Sonu Toplantı Takibi</span>
+            <span id="headerSubtitle">Teknofest Cuma Toplantı Takibi</span>
           </div>
         </div>
 
@@ -64,6 +77,11 @@
           <div id="syncBadge" class="sync-badge" title="Bağlantı Durumu">
             <span class="sync-dot"></span>
             <span class="sync-label" id="syncLabel">Bağlanıyor…</span>
+          </div>
+
+          <div id="userPill" class="user-pill hidden" title="Oturum açan kullanıcı">
+            <span id="userPillName" class="user-pill-name">Kullanıcı</span>
+            <span id="userPillRole" class="role-tag member">ÜYE</span>
           </div>
 
           <button id="themeToggleBtn" class="btn-icon" type="button" title="Tema Değiştir (Açık / Koyu)" aria-label="Tema Değiştir">
@@ -83,10 +101,11 @@
             </svg>
           </button>
 
-          <button id="lockBtn" class="btn-icon hidden" type="button" title="Kilitle / Çıkış Yap" aria-label="Kilitle">
+          <button id="logoutBtn" class="btn-icon" type="button" title="Çıkış Yap" aria-label="Çıkış Yap">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
             </svg>
           </button>
         </div>
@@ -97,7 +116,7 @@
       <!-- Demo Modu Bilgi Bandı -->
       <div id="demoBanner" class="demo-banner hidden">
         <div class="demo-banner-text">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; color:var(--warning);">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; color:var(--signal);">
             <circle cx="12" cy="12" r="10" />
             <line x1="12" y1="8" x2="12" y2="12" />
             <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -131,6 +150,16 @@
             Geçmiş Toplantılar
             <span id="historyTabCount" class="tab-count">0</span>
           </button>
+          <button id="tabAdminBtn" class="tab-btn tab-root hidden" type="button" role="tab" aria-selected="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            Ekip Yönetimi
+            <span id="adminTabCount" class="tab-count">0</span>
+          </button>
         </div>
 
         <button id="newTopicBtn" class="btn btn-primary" type="button">
@@ -160,10 +189,10 @@
                   <line x1="8" y1="2" x2="8" y2="6" />
                   <line x1="3" y1="10" x2="21" y2="10" />
                 </svg>
-                Aktif Hafta Sonu Gündemi
+                Aktif Cuma Gündemi
               </div>
               <div class="meeting-title-row">
-                <h2 id="activeMeetingTitle">Toplantı</h2>
+                <h2 id="activeMeetingTitle">Cuma Toplantısı</h2>
                 <button id="editMeetingBtn" class="btn btn-ghost btn-sm" type="button" title="Toplantı başlığını ve tarihini düzenle">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -182,7 +211,7 @@
                 </svg>
                 Özeti Kopyala
               </button>
-              <button id="completeMeetingBtn" class="btn btn-success btn-sm" type="button">
+              <button id="completeMeetingBtn" class="btn btn-ocean btn-sm" type="button">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="17 1 21 5 17 9" />
                   <path d="M3 11V9a4 4 0 0 1 4-4h14" />
@@ -243,13 +272,50 @@
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              <input id="historySearchInput" type="search" placeholder="Geçmiş tüm toplantılarda konu veya karar ara…" />
+              <input id="historySearchInput" type="search" placeholder="Geçmiş tüm Cuma toplantılarında konu veya karar ara…" />
             </div>
           </div>
           <div id="historyCategoryChips" class="category-chips"></div>
         </div>
 
         <div id="historyList"></div>
+      </section>
+
+      <!-- ==================== EKİP YÖNETİMİ (SADECE ROOT) ==================== -->
+      <section id="adminView" class="hidden">
+        <div class="admin-hero">
+          <div>
+            <div class="meeting-eyebrow">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              Root Yönetici Paneli
+            </div>
+            <h2>Ekip Üyeleri &amp; Şifre Yönetimi</h2>
+            <p>Yeni takım üyesi ekleyin, mevcut üyelerin bilgilerini güncelleyin veya şifrelerini değiştirin.</p>
+          </div>
+
+          <div class="admin-hero-actions">
+            <button id="changeMyPasswordBtn" class="btn btn-secondary btn-sm" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              Kendi Şifremi Değiştir
+            </button>
+            <button id="addMemberBtn" class="btn btn-primary btn-sm" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="8.5" cy="7" r="4" />
+                <line x1="20" y1="8" x2="20" y2="14" />
+                <line x1="23" y1="11" x2="17" y2="11" />
+              </svg>
+              Yeni Üye Ekle
+            </button>
+          </div>
+        </div>
+
+        <div id="memberList" class="member-list"></div>
       </section>
     </main>
   </div>
@@ -272,14 +338,14 @@
 
           <div class="field">
             <label for="topicTitleInput">Konu Başlığı *</label>
-            <input id="topicTitleInput" type="text" placeholder="Örn: Otonom görev algoritması test sonuçları" maxlength="160" required />
+            <input id="topicTitleInput" type="text" placeholder="Örn: Su altı görüntü işleme test sonuçları" maxlength="160" required />
           </div>
 
           <div class="field">
             <label for="topicDetailsInput">Detaylar / Açıklama (tıklayınca görünür)</label>
             <textarea
               id="topicDetailsInput"
-              placeholder="Toplantıda ele alınacak maddeler, teknik notlar veya linkler…"
+              placeholder="Cuma toplantısında ele alınacak maddeler, teknik notlar veya linkler…"
             ></textarea>
           </div>
 
@@ -320,7 +386,7 @@
   <div id="rolloverModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal">
       <div class="modal-header">
-        <h3>Toplantıyı Bitir &amp; Yeni Haftaya Geç</h3>
+        <h3>Cuma Toplantısını Bitir &amp; Yeni Haftaya Geç</h3>
         <button id="closeRolloverModalBtn" class="btn-icon" type="button" aria-label="Kapat">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -343,7 +409,7 @@
 
           <label class="checkbox-row">
             <input id="carryOverCheckbox" type="checkbox" checked />
-            <span>İşaretlenmeyen (konuşulmayan) konuları otomatik olarak gelecek haftaya aktar</span>
+            <span>İşaretlenmeyen (konuşulmayan) konuları otomatik olarak gelecek Cuma gündemine aktar</span>
           </label>
 
           <div class="field">
@@ -357,8 +423,8 @@
 
           <div class="field-row">
             <div class="field">
-              <label for="nextWeekendDateInput">Gelecek Toplantı Cumartesi Tarihi</label>
-              <input id="nextWeekendDateInput" type="date" required />
+              <label for="nextMeetingDateInput">Gelecek Toplantı Tarihi (Cuma)</label>
+              <input id="nextMeetingDateInput" type="date" required />
             </div>
             <div class="field">
               <label for="nextMeetingTitleInput">Yeni Toplantı Başlığı</label>
@@ -368,7 +434,7 @@
         </div>
         <div class="modal-footer">
           <button id="cancelRolloverModalBtn" class="btn btn-ghost" type="button">İptal</button>
-          <button id="confirmRolloverBtn" class="btn btn-success" type="submit">Toplantıyı Tamamla</button>
+          <button id="confirmRolloverBtn" class="btn btn-ocean" type="submit">Toplantıyı Tamamla</button>
         </div>
       </form>
     </div>
@@ -389,7 +455,7 @@
       <form id="editMeetingForm">
         <div class="modal-body">
           <div class="field">
-            <label for="editMeetingDateInput">Hafta Sonu Cumartesi Tarihi</label>
+            <label for="editMeetingDateInput">Toplantı Tarihi (Cuma)</label>
             <input id="editMeetingDateInput" type="date" required />
           </div>
           <div class="field">
@@ -400,6 +466,96 @@
         <div class="modal-footer">
           <button id="cancelEditMeetingModalBtn" class="btn btn-ghost" type="button">İptal</button>
           <button class="btn btn-primary" type="submit">Güncelle</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ÜYE EKLE / DÜZENLE (ROOT) ==================== -->
+  <div id="userModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 id="userModalTitle">Yeni Ekip Üyesi Ekle</h3>
+        <button id="closeUserModalBtn" class="btn-icon" type="button" aria-label="Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <form id="userForm" autocomplete="off">
+        <div class="modal-body">
+          <input type="hidden" id="userEditIdInput" />
+
+          <div class="field">
+            <label for="userFullNameInput">Ad Soyad *</label>
+            <input id="userFullNameInput" type="text" placeholder="Örn: Mert Yılmaz" maxlength="50" required />
+          </div>
+
+          <div class="field">
+            <label for="userUsernameInput">Kullanıcı Adı *</label>
+            <input id="userUsernameInput" type="text" placeholder="Örn: mertyilmaz" maxlength="32" required />
+            <span class="field-hint">Küçük harf, rakam, nokta veya alt çizgi kullanılabilir.</span>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="userDeptInput">Alt Ekip</label>
+              <select id="userDeptInput"></select>
+            </div>
+            <div class="field">
+              <label for="userRoleInput">Yetki Rolü</label>
+              <select id="userRoleInput">
+                <option value="member">Ekip Üyesi</option>
+                <option value="root">Root (Yönetici)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field" id="userPasswordWrap">
+            <label for="userPasswordInput">Başlangıç Şifresi *</label>
+            <input id="userPasswordInput" type="password" placeholder="En az 4 karakter" minlength="4" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="cancelUserModalBtn" class="btn btn-ghost" type="button">İptal</button>
+          <button id="saveUserBtn" class="btn btn-primary" type="submit">Üyeyi Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ŞİFRE DEĞİŞTİR (ROOT) ==================== -->
+  <div id="passwordModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width: 430px;">
+      <div class="modal-header">
+        <h3 id="passwordModalTitle">Şifre Değiştir</h3>
+        <button id="closePasswordModalBtn" class="btn-icon" type="button" aria-label="Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <form id="passwordForm" autocomplete="off">
+        <div class="modal-body">
+          <input type="hidden" id="passwordTargetUserId" />
+          <p id="passwordTargetInfo" style="margin: 0; font-size: 0.88rem; color: var(--text-secondary);"></p>
+
+          <div class="field">
+            <label for="newPasswordInput">Yeni Şifre *</label>
+            <input id="newPasswordInput" type="password" placeholder="En az 4 karakter" minlength="4" required />
+          </div>
+
+          <div class="field">
+            <label for="confirmPasswordInput">Yeni Şifre (Tekrar) *</label>
+            <input id="confirmPasswordInput" type="password" placeholder="Şifreyi tekrar girin" minlength="4" required />
+          </div>
+          <p id="passwordError" class="login-error hidden"></p>
+        </div>
+        <div class="modal-footer">
+          <button id="cancelPasswordModalBtn" class="btn btn-ghost" type="button">İptal</button>
+          <button id="savePasswordBtn" class="btn btn-primary" type="submit">Şifreyi Güncelle</button>
         </div>
       </form>
     </div>

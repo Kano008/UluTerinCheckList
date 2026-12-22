@@ -1,30 +1,35 @@
 /**
- * UluTerin Teknofest Toplantı Checklist - Yapılandırma Dosyası
+ * ULUTERİN Teknofest Toplantı Checklist — Yapılandırma Dosyası
  *
  * Firebase kurulumu için README.md dosyasındaki adımları takip edip
- * aşağıdaki FIREBASE_CONFIG alanlarını doldurmanız yeterlidir.
+ * aşağıdaki firebase alanlarını doldurmanız yeterlidir.
  *
- * FIREBASE_CONFIG boş bırakılırsa uygulama otomatik olarak
+ * firebase alanları boş bırakılırsa uygulama otomatik olarak
  * "Demo Modu"nda (tarayıcı yerel hafızası / localStorage) çalışır.
  */
 
 export const APP_CONFIG = {
   // Takım başlık bilgileri
-  teamName: 'UluTerin',
-  teamSubtitle: 'Teknofest Hafta Sonu Toplantı Takibi',
+  teamName: 'ULUTERİN',
+  teamSubtitle: 'Teknofest Cuma Toplantı Takibi',
 
-  // Takım erişim PIN kodu.
-  // PIN korumasını kapatmak için boş string ('') bırakabilirsiniz.
-  // ÖNEMLİ: GitHub Pages'te yayınlamadan önce kendi takım PIN'inizi belirleyin.
-  accessPin: '2026',
+  // İlk kurulumda oluşturulacak varsayılan Root (Yönetici) hesabı.
+  // Giriş yaptıktan sonra "Ekip Yönetimi" sekmesinden root şifresini değiştirebilirsiniz.
+  // ÖNEMLİ: Canlıya almadan önce şifreyi değiştirmeniz önerilir.
+  defaultRoot: {
+    username: 'root',
+    fullName: 'Takım Kaptanı (Root)',
+    password: 'uluterin2026',
+    department: 'Genel',
+  },
 
-  // Alt ekip / kategori listesi (renk kodlarıyla)
+  // Alt ekip / kategori listesi (Marka kiti uyumlu renkler)
   categories: [
-    { id: 'Genel', label: 'Genel', color: '#14b8a6' },
-    { id: 'Yazılım', label: 'Yazılım', color: '#3b82f6' },
-    { id: 'Elektronik', label: 'Elektronik', color: '#eab308' },
-    { id: 'Mekanik', label: 'Mekanik', color: '#f97316' },
-    { id: 'Raporlama', label: 'Raporlama', color: '#a855f7' },
+    { id: 'Genel', label: 'Genel', color: '#0E7C9B' },
+    { id: 'Yazılım', label: 'Yazılım', color: '#38BDF8' },
+    { id: 'Elektronik', label: 'Elektronik', color: '#FF8A1F' },
+    { id: 'Mekanik', label: 'Mekanik', color: '#94A3B8' },
+    { id: 'Raporlama', label: 'Raporlama', color: '#A78BFA' },
   ],
 
   // Öncelik seviyeleri
@@ -37,11 +42,11 @@ export const APP_CONFIG = {
   // Firebase Firestore Yapılandırması
   // Firebase Console -> Proje Ayarları -> Uygulamalarınız -> Web Uygulaması kısmından kopyalayın.
   firebase: {
-    apiKey: 'AIzaSyASqU47B_cj-5nUeWrxW4wTEf3JN4tiG5Q',
-    authDomain: 'uluterinmeetdb.firebaseapp.com',
-    projectId: 'uluterinmeetdb',
-    storageBucket: 'uluterinmeetdb.firebasestorage.app',
-    messagingSenderId: '244060698940',
-    appId: '1:244060698940:web:5a0b776ed213a7681f0639',
+    apiKey: '',
+    authDomain: '',
+    projectId: '',
+    storageBucket: '',
+    messagingSenderId: '',
+    appId: '',
   },
 };
